@@ -2,6 +2,11 @@ import { TARGET_KEYS, PARENT_TARGET_KEYS, normalizeTargets, parentTargetMatcher 
 import { TARGET_SIDEBAR_STATE_STORAGE_KEY } from "./constants.js";
 import { withBooleanStateColors } from "./state-colors.js";
 
+const TARGET_SOURCE_FILTERS = [
+  ["types", "ha-filter-entity-types"],
+  ["integrations", "ha-filter-integrations"],
+];
+
 const TARGET_SOURCES_ICON_PATH = "M8 13C6.14 13 4.59 14.28 4.14 16H2V18H4.14C4.59 19.72 6.14 21 8 21S11.41 19.72 11.86 18H22V16H11.86C11.41 14.28 9.86 13 8 13M8 19C6.9 19 6 18.1 6 17C6 15.9 6.9 15 8 15S10 15.9 10 17C10 18.1 9.1 19 8 19M19.86 6C19.41 4.28 17.86 3 16 3S12.59 4.28 12.14 6H2V8H12.14C12.59 9.72 14.14 11 16 11S19.41 9.72 19.86 8H22V6H19.86M16 9C14.9 9 14 8.1 14 7C14 5.9 14.9 5 16 5S18 5.9 18 7C18 8.1 17.1 9 16 9Z";
 
 export class TargetPickerMethods {
@@ -93,7 +98,7 @@ export class TargetPickerMethods {
   _normalizeTargetSourceFilters(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(
-      ["types", "integrations"].flatMap((key) => {
+      TARGET_SOURCE_FILTERS.flatMap(([key]) => {
         const items = value[key];
         if (!Array.isArray(items)) return [];
         const normalized = [...new Set(
@@ -118,8 +123,8 @@ export class TargetPickerMethods {
       .filter((value) => Array.isArray(value) && value.length).length;
   }
 
-  _targetSourceFiltersChanged(event, axis = "primary") {
-    const filters = this._normalizeTargetSourceFilters(event.detail?.value);
+  _setTargetSourceFilters(value, axis = "primary") {
+    const filters = this._normalizeTargetSourceFilters(value);
     if (axis === "secondary") this._targetSecondarySourceFilters = filters;
     else this._targetPrimarySourceFilters = filters;
     const picker = axis === "secondary"
@@ -136,6 +141,52 @@ export class TargetPickerMethods {
     this._renderGraphs();
   }
 
+  _syncTargetSourceFilterControls(axis = "primary") {
+    if (!this._useTargetSidebar()) return;
+    const host = this.shadowRoot?.getElementById(
+      axis === "secondary" ? "y2-target-picker-host" : "target-picker-host",
+    );
+    if (!host?.querySelector("ha-sources-picker")) return;
+    // History loads these controls. Older versions can omit either one.
+    const availableFilters = TARGET_SOURCE_FILTERS.filter(([, tag]) => customElements.get(tag));
+    if (!availableFilters.length) return;
+    let filtersHost = host.querySelector(".target-source-filters");
+    if (!filtersHost) {
+      filtersHost = document.createElement("div");
+      filtersHost.className = "target-source-filters";
+      host.append(filtersHost);
+    }
+    const filters = this._targetSourceFilters(axis);
+    const expanded = this._targetExpandedSourceFilters?.[axis];
+    for (const [key, tag] of availableFilters) {
+      let control = filtersHost.querySelector(tag);
+      if (!control) {
+        control = document.createElement(tag);
+        control.addEventListener("data-table-filter-changed", (event) => {
+          event.stopPropagation();
+          this._setTargetSourceFilters({
+            ...this._targetSourceFilters(axis), [key]: event.detail?.value,
+          }, axis);
+        });
+        control.addEventListener("expanded-changed", (event) => {
+          event.stopPropagation();
+          this._targetExpandedSourceFilters ||= {};
+          if (event.detail?.expanded) this._targetExpandedSourceFilters[axis] = key;
+          else if (this._targetExpandedSourceFilters[axis] === key) {
+            delete this._targetExpandedSourceFilters[axis];
+          }
+          this._syncTargetSourceFilterControls(axis);
+        });
+        filtersHost.append(control);
+      }
+      control.hass = this._hass;
+      control.narrow = this._narrow;
+      control.value = filters[key];
+      control.expanded = expanded === key;
+    }
+    filtersHost.classList.toggle("expanded", Boolean(expanded));
+  }
+
   _entityMatchesSourceFilters(entityId, axis = "primary") {
     const filters = this._targetSourceFilters(axis);
     const types = Array.isArray(filters.types) ? filters.types : [];
@@ -144,7 +195,7 @@ export class TargetPickerMethods {
       const domain = separator === -1 ? entityId : entityId.slice(0, separator);
       const state = this._hass?.states?.[entityId];
       const deviceClass = state?.attributes?.device_class || "none";
-      if (!types.includes(domain) && !types.includes(`${domain}/${deviceClass}`)) {
+      if (!types.includes(domain) && (!state || !types.includes(`${domain}/${deviceClass}`))) {
         return false;
       }
     }
@@ -237,6 +288,7 @@ export class TargetPickerMethods {
       secondary: resolvedEntityIds.filter((id) => y2EntityIds.has(id)).length,
     };
     for (const axis of ["primary", "secondary"]) {
+      this._syncTargetSourceFilterControls?.(axis);
       const secondary = axis === "secondary";
       const pane = this.shadowRoot?.getElementById(`target-sources-pane-${axis}`);
       const chip = this.shadowRoot?.getElementById(`target-sources-chip-${axis}`);
@@ -470,10 +522,6 @@ export class TargetPickerMethods {
             .filter((entity) => entity.entity_id && entity.platform)
             .map((entity) => [entity.entity_id, { domain: entity.platform }]),
         );
-        picker.addEventListener(
-          "source-filters-changed",
-          (event) => this._targetSourceFiltersChanged(event, axis),
-        );
       } else {
         picker.narrow = this._narrow;
         picker.setAttribute("add-on-top", "");
@@ -485,6 +533,7 @@ export class TargetPickerMethods {
       host.replaceChildren(picker);
       if (secondary) this._nativeY2TargetPicker = picker;
       else this._nativeTargetPicker = picker;
+      this._syncTargetSourceFilterControls(axis);
       await picker.updateComplete;
       this._syncNativeTargetVisibility(axis);
     } catch (error) {

@@ -138,6 +138,10 @@ export class AdvancedHistoryPanel extends HTMLElement {
       this._nativeY2TargetPicker.hass = this._targetPickerHass();
       this._syncNativeTargetVisibility("secondary");
     }
+    if (this._initialized) {
+      this._syncTargetSourceFilterControls("primary");
+      this._syncTargetSourceFilterControls("secondary");
+    }
     for (const card of this._cards) this._setGraphCardHass(card, value);
     if (!this._loaded && value) this._initialize();
   }
@@ -376,6 +380,8 @@ export class AdvancedHistoryPanel extends HTMLElement {
         this._hass.loadFragmentTranslation("lovelace"),
         this._hass.loadFragmentTranslation("energy"),
         this._hass.loadFragmentTranslation("history"),
+        // The native Integrations filter uses ui.panel.config translations.
+        this._hass.loadFragmentTranslation("config"),
       ]);
       for (const result of results) {
         if (result.status === "rejected") console.debug("Advanced History: optional translation fragment unavailable", result.reason);

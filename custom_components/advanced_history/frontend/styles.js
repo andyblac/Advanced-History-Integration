@@ -99,6 +99,11 @@ export const panelStyles = `
   }
   .target-sidebar-targets .axis-target-secondary .axis-target-label { justify-content:flex-end; }
   .target-sidebar-targets .native-picker-status { margin:16px; }
+  .target-source-filters {
+    display:flex; flex-direction:column; flex:1 0 auto;
+    border-top:1px solid var(--divider-color);
+  }
+  .target-source-filters.expanded { flex:1 1 auto; min-height:min(360px,100%); }
   .target-sidebar-toolbar {
     min-height:56px; display:flex; align-items:center; gap:8px;
     border-bottom:1px solid var(--divider-color);
