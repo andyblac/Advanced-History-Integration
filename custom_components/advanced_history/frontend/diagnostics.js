@@ -130,23 +130,31 @@ export class DiagnosticsMethods {
       selection: {
         targets: {
           areas: this._targets.area_id.length,
+          floors: this._targets.floor_id?.length || 0,
+          labels: this._targets.label_id?.length || 0,
           devices: this._targets.device_id.length,
           explicit_entities: this._targets.entity_id.length,
           resolved_entities: resolvedEntities.size,
         },
         y2_targets: {
           areas: this._y2Targets.area_id.length,
+          floors: this._y2Targets.floor_id?.length || 0,
+          labels: this._y2Targets.label_id?.length || 0,
           devices: this._y2Targets.device_id.length,
           explicit_entities: this._y2Targets.entity_id.length,
           resolved_entities: this._y2ResolvedEntityIds?.size || 0,
         },
         hidden_targets: {
           areas: this._hiddenTargets.area_id.length,
+          floors: this._hiddenTargets.floor_id?.length || 0,
+          labels: this._hiddenTargets.label_id?.length || 0,
           devices: this._hiddenTargets.device_id.length,
           entities: this._hiddenTargets.entity_id.length,
         },
         hidden_y2_targets: {
           areas: this._hiddenY2Targets.area_id.length,
+          floors: this._hiddenY2Targets.floor_id?.length || 0,
+          labels: this._hiddenY2Targets.label_id?.length || 0,
           devices: this._hiddenY2Targets.device_id.length,
           entities: this._hiddenY2Targets.entity_id.length,
         },

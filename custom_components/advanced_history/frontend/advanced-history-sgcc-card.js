@@ -1,3 +1,4 @@
+import { TARGET_KEYS } from "./target-utils.js";
 import { AdvancedHistoryPanel } from "./advanced-history-panel.js";
 import {
   ADVANCED_HISTORY_CARD_SCHEMA,
@@ -586,7 +587,7 @@ export function applyDashboardRuntimeState(snapshot, state) {
 }
 
 function mergeTargets(targets) {
-  const keys = ["area_id", "device_id", "entity_id"];
+  const keys = TARGET_KEYS;
   return Object.fromEntries(keys.map((key) => [
     key,
     [...new Set(targets.flatMap((target) => target?.[key] || []))],

@@ -1,3 +1,4 @@
+import { normalizeTargets } from "./target-utils.js";
 import {
   CARD_DEFAULT_MODULE_URLS,
   CARD_RESOURCE_MATCH,
@@ -27,12 +28,14 @@ export class AdvancedHistoryPanel extends HTMLElement {
     this._hass = null;
     this._panel = null;
     this._areas = [];
+    this._floors = [];
+    this._labels = [];
     this._devices = [];
     this._entities = [];
-    this._targets = { area_id: [], device_id: [], entity_id: [] };
-    this._hiddenTargets = { area_id: [], device_id: [], entity_id: [] };
-    this._y2Targets = { area_id: [], device_id: [], entity_id: [] };
-    this._hiddenY2Targets = { area_id: [], device_id: [], entity_id: [] };
+    this._targets = normalizeTargets();
+    this._hiddenTargets = normalizeTargets();
+    this._y2Targets = normalizeTargets();
+    this._hiddenY2Targets = normalizeTargets();
     this._excludeY2Comparison = false;
     this._comparisonBannerVisible = true;
     this._loaded = false;
@@ -340,10 +343,12 @@ export class AdvancedHistoryPanel extends HTMLElement {
     await this._loadTargets();
     this._loadingView();
     try {
-      [this._areas, this._devices, this._entities] = await Promise.all([
+      [this._areas, this._devices, this._entities, this._floors, this._labels] = await Promise.all([
         this._hass.callWS({ type: "config/area_registry/list" }),
         this._hass.callWS({ type: "config/device_registry/list" }),
         this._hass.callWS({ type: "config/entity_registry/list" }),
+        this._hass.callWS({ type: "config/floor_registry/list" }).catch(() => []),
+        this._hass.callWS({ type: "config/label_registry/list" }).catch(() => []),
       ]);
     } catch (error) {
       console.warn("Advanced History: registry lookup failed", error);

@@ -1,3 +1,4 @@
+import { TARGET_KEYS } from "./target-utils.js";
 import { CARD_HANDOFF_QUERY_PARAM, SHARE_QUERY_PARAM } from "./constants.js";
 
 const SHARE_SCHEMA = 1;
@@ -113,12 +114,12 @@ export class ShareMethods {
     const url = new URL(location.href);
     url.searchParams.delete(SHARE_QUERY_PARAM);
     url.searchParams.delete(CARD_HANDOFF_QUERY_PARAM);
-    ["area_id", "device_id", "entity_id"].forEach((key) => {
+    TARGET_KEYS.forEach((key) => {
       url.searchParams.delete(key);
-      this._targets[key].forEach((value) => url.searchParams.append(key, value));
+      (this._targets[key] || []).forEach((value) => url.searchParams.append(key, value));
       const y2Key = `y2_${key}`;
       url.searchParams.delete(y2Key);
-      this._y2Targets[key].forEach((value) => url.searchParams.append(y2Key, value));
+      (this._y2Targets[key] || []).forEach((value) => url.searchParams.append(y2Key, value));
     });
     history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
@@ -155,7 +156,7 @@ export class ShareMethods {
       // when the clipboard API is called, particularly Safari and HA's iOS WebView.
       const encoded = this._encodeSharedSnapshot(this._shareableSnapshot());
       const url = new URL(location.href);
-      ["area_id", "device_id", "entity_id"].forEach((key) => {
+      TARGET_KEYS.forEach((key) => {
         url.searchParams.delete(key);
         url.searchParams.delete(`y2_${key}`);
       });

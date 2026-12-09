@@ -298,7 +298,7 @@ test("clearing an axis is confirmed and deliberately excluded from undo history"
     assert.equal(confirmed, true);
     assert.equal(clearedAxis, "primary");
 
-    const empty = { area_id: [], device_id: [], entity_id: [] };
+    const empty = { area_id: [], device_id: [], entity_id: [], floor_id: [], label_id: [] };
     const clearContext = {
       _targets: { area_id: [], device_id: [], entity_id: ["sensor.one"] },
       _y2Targets: { area_id: [], device_id: [], entity_id: ["sensor.two"] },

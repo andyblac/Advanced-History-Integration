@@ -1,3 +1,4 @@
+import { normalizeTargets } from "./target-utils.js";
 import {
   CARD_HANDOFF_QUERY_PARAM,
   CARD_HANDOFF_SCHEMA,
@@ -155,23 +156,19 @@ export function cardConfigToSnapshot(config, period = null, singleGraph = false)
   return {
     schema: 1,
     targets: {
-      area_id: [],
-      device_id: [],
+      ...normalizeTargets(),
       entity_id: primaryEntityIds,
     },
     hidden_targets: {
-      area_id: [],
-      device_id: [],
+      ...normalizeTargets(),
       entity_id: primaryHiddenEntityIds,
     },
     y2_targets: {
-      area_id: [],
-      device_id: [],
+      ...normalizeTargets(),
       entity_id: y2EntityIds,
     },
     hidden_y2_targets: {
-      area_id: [],
-      device_id: [],
+      ...normalizeTargets(),
       entity_id: y2HiddenEntityIds,
     },
     chart,

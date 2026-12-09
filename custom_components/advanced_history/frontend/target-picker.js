@@ -1,3 +1,4 @@
+import { TARGET_KEYS, PARENT_TARGET_KEYS, normalizeTargets, parentTargetMatcher } from "./target-utils.js";
 import { TARGET_SIDEBAR_STATE_STORAGE_KEY } from "./constants.js";
 import { withBooleanStateColors } from "./state-colors.js";
 
@@ -190,13 +191,13 @@ export class TargetPickerMethods {
   _clearTargetSources(axis = "primary") {
     const secondary = axis === "secondary";
     if (secondary) {
-      this._y2Targets = { area_id: [], device_id: [], entity_id: [] };
-      this._hiddenY2Targets = { area_id: [], device_id: [], entity_id: [] };
+      this._y2Targets = normalizeTargets();
+      this._hiddenY2Targets = normalizeTargets();
       this._targetSecondarySourceFilters = {};
       this._excludeY2Comparison = false;
     } else {
-      this._targets = { area_id: [], device_id: [], entity_id: [] };
-      this._hiddenTargets = { area_id: [], device_id: [], entity_id: [] };
+      this._targets = normalizeTargets();
+      this._hiddenTargets = normalizeTargets();
       this._targetPrimarySourceFilters = {};
     }
     const picker = axis === "secondary"
@@ -204,7 +205,7 @@ export class TargetPickerMethods {
       : this._nativeTargetPicker;
     if (picker?.localName === "ha-sources-picker") {
       picker.filters = {};
-      picker.value = { area_id: [], device_id: [], entity_id: [] };
+      picker.value = normalizeTargets();
       picker.requestUpdate?.();
     }
     if (!this._targetCount()) this._resetPeriodSelection();
@@ -520,8 +521,8 @@ export class TargetPickerMethods {
     }
 
     // A target belongs to one axis. Selecting it in the other picker moves it.
-    for (const kind of ["area_id", "device_id", "entity_id"]) {
-      otherTargets[kind] = otherTargets[kind].filter((id) => !nextTargets[kind].includes(id));
+    for (const kind of TARGET_KEYS) {
+      otherTargets[kind] = (otherTargets[kind] || []).filter((id) => !nextTargets[kind].includes(id));
     }
     if (secondary) this._y2Targets = nextTargets;
     else this._targets = nextTargets;
@@ -965,11 +966,15 @@ export class TargetPickerMethods {
           !this._hass.states[itemId]
           || this._hass.states[itemId].state === "unavailable"
         );
-        const name = kind === "area_id"
-          ? this._areaName(itemId)
-          : kind === "device_id"
-            ? this._deviceName(itemId)
-            : this._entityName(itemId);
+        const name = kind === "floor_id"
+          ? this._floorName(itemId)
+          : kind === "label_id"
+            ? this._labelName(itemId)
+            : kind === "area_id"
+              ? this._areaName(itemId)
+              : kind === "device_id"
+                ? this._deviceName(itemId)
+                : this._entityName(itemId);
         const resolvedEntity = (
           kind === "entity_id"
           && resolvedEntityIdSet.has(itemId)
@@ -1105,7 +1110,7 @@ export class TargetPickerMethods {
 
   async _resolvedParentEntityIds(axis, targets) {
     const target = Object.fromEntries(
-      ["area_id", "device_id", "floor_id", "label_id"].flatMap((kind) => {
+      PARENT_TARGET_KEYS.flatMap((kind) => {
         const ids = Array.isArray(targets?.[kind]) ? targets[kind] : [];
         return ids.length ? [[kind, ids]] : [];
       })
@@ -1659,8 +1664,8 @@ export class TargetPickerMethods {
       ["_y2Targets", "_hiddenY2Targets"],
     ]) {
       const hidden = this._normalizeTargets(this[hiddenKey] || {});
-      for (const kind of ["area_id", "device_id"]) {
-        hidden[kind] = hidden[kind].filter((id) => this[targetsKey][kind].includes(id));
+      for (const kind of PARENT_TARGET_KEYS) {
+        hidden[kind] = (hidden[kind] || []).filter((id) => (this[targetsKey][kind] || []).includes(id));
       }
       if (this._entities.length) {
         hidden.entity_id = hidden.entity_id.filter((id) => (
@@ -1680,16 +1685,11 @@ export class TargetPickerMethods {
   _entityResolvedByParentTarget(targets, id) {
     const entity = this._entities.find((item) => item.entity_id === id);
     if (!entity) return false;
-    const device = entity.device_id
-      ? this._devices.find((item) => item.id === entity.device_id)
-      : null;
-    const areaId = entity.area_id || device?.area_id;
-    return targets.device_id.includes(entity.device_id)
-      || targets.area_id.includes(areaId);
+    return parentTargetMatcher(targets, this._devices, this._areas)(entity);
   }
 
   _targetCount(targets) {
-    const count = (value) => value.area_id.length + value.device_id.length + value.entity_id.length;
+    const count = (value) => TARGET_KEYS.reduce((total, key) => total + (value?.[key]?.length || 0), 0);
     return targets
       ? count(targets)
       : count(this._targets) + (this._secondaryAxisVisible() ? count(this._y2Targets) : 0);
@@ -1701,40 +1701,32 @@ export class TargetPickerMethods {
   }
 
   _resolvedEntityIds() {
-    const deviceById = new Map(this._devices.map((device) => [device.id, device]));
     const resolve = (targets, hiddenTargets, axis) => {
       const hidden = this._normalizeTargets(hiddenTargets || {});
       const ids = new Set();
       const enabled = new Set();
-      const selectedDevices = new Set(targets.device_id);
-      const selectedAreas = new Set(targets.area_id);
-      const enabledDevices = new Set(
-        targets.device_id.filter((id) => !hidden.device_id.includes(id))
-      );
-      const enabledAreas = new Set(
-        targets.area_id.filter((id) => !hidden.area_id.includes(id))
-      );
+      const selectedParent = parentTargetMatcher(targets, this._devices, this._areas);
+      const enabledTargets = Object.fromEntries(TARGET_KEYS.map((key) => [
+        key, (targets[key] || []).filter((id) => !(hidden[key] || []).includes(id)),
+      ]));
+      const enabledParent = parentTargetMatcher(enabledTargets, this._devices, this._areas);
       for (const entity of this._entities) {
         if (entity.disabled_by || (!this.config.include_hidden && entity.hidden_by)) continue;
-        const device = entity.device_id ? deviceById.get(entity.device_id) : null;
-        const areaId = entity.area_id || device?.area_id;
         const directlySelected = targets.entity_id.includes(entity.entity_id);
         if (
           directlySelected
-          || selectedDevices.has(entity.device_id)
-          || selectedAreas.has(areaId)
+          || selectedParent(entity)
         ) ids.add(entity.entity_id);
         if (
           (
             directlySelected
-            || enabledDevices.has(entity.device_id)
-            || enabledAreas.has(areaId)
+            || enabledParent(entity)
           )
           && !hidden.entity_id.includes(entity.entity_id)
         ) enabled.add(entity.entity_id);
       }
       // Retain unavailable or removed explicit entities after the registry
-      // entries, while keeping area/device expansion in one stable order.
+      // entries, while keeping parent-target expansion in one stable order.
       for (const entityId of targets.entity_id) {
         ids.add(entityId);
         if (!hidden.entity_id.includes(entityId)) enabled.add(entityId);
@@ -1772,6 +1764,8 @@ export class TargetPickerMethods {
       : available.filter((id) => !this._y2ResolvedEntityIds.has(id));
   }
 
+  _floorName(id) { return this._floors?.find((floor) => floor.floor_id === id)?.name || id; }
+  _labelName(id) { return this._labels?.find((label) => label.label_id === id)?.name || id; }
   _areaName(id) { return this._areas.find((area) => area.area_id === id)?.name || id || this._localize("ui.components.device-picker.no_area", "No area"); }
   _deviceName(id) { const device = this._devices.find((item) => item.id === id); return device?.name_by_user || device?.name || id; }
   _baseEntityName(id) { const state = this._hass.states[id]; const registry = this._entities.find((item) => item.entity_id === id); return registry?.name || state?.attributes?.friendly_name || id; }

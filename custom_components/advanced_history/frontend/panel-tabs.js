@@ -1,3 +1,4 @@
+import { normalizeTargets } from "./target-utils.js";
 import {
   CARD_HANDOFF_QUERY_PARAM,
   PANEL_TABS_SCHEMA,
@@ -198,10 +199,10 @@ export class PanelTabsMethods {
       id: this._newSnapshotId(),
       name: "",
       saved_at: new Date().toISOString(),
-      targets: { area_id: [], device_id: [], entity_id: [] },
-      hidden_targets: { area_id: [], device_id: [], entity_id: [] },
-      y2_targets: { area_id: [], device_id: [], entity_id: [] },
-      hidden_y2_targets: { area_id: [], device_id: [], entity_id: [] },
+      targets: normalizeTargets(),
+      hidden_targets: normalizeTargets(),
+      y2_targets: normalizeTargets(),
+      hidden_y2_targets: normalizeTargets(),
       target_filters: {},
       y2_target_filters: {},
       chart,

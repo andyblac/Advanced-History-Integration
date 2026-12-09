@@ -1,3 +1,4 @@
+import { TARGET_KEYS, normalizeTargets } from "./target-utils.js";
 import {
   BOOKMARKS_DIRTY_STORAGE_KEY,
   BOOKMARKS_LIMIT,
@@ -39,8 +40,8 @@ export class StorageMethods {
       history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
       this._notice = this._customLocalize("shared_link_invalid");
     }
-    const fromUrl = { area_id: params.getAll("area_id"), device_id: params.getAll("device_id"), entity_id: params.getAll("entity_id") };
-    const y2FromUrl = { area_id: params.getAll("y2_area_id"), device_id: params.getAll("y2_device_id"), entity_id: params.getAll("y2_entity_id") };
+    const fromUrl = Object.fromEntries(TARGET_KEYS.map((key) => [key, params.getAll(key)]));
+    const y2FromUrl = Object.fromEntries(TARGET_KEYS.map((key) => [key, params.getAll(`y2_${key}`)]));
     const previous = this._loadCurrentSnapshot();
     const incomingSnapshot = (handoffOpensPanel ? null : handedOffSnapshot) || sharedSnapshot;
     if (incomingSnapshot) {
@@ -98,9 +99,9 @@ export class StorageMethods {
         this._incomingTargetOverride = true;
       }
       this._targets = fromUrl;
-      this._hiddenTargets = { area_id: [], device_id: [], entity_id: [] };
+      this._hiddenTargets = normalizeTargets();
       this._y2Targets = y2FromUrl;
-      this._hiddenY2Targets = { area_id: [], device_id: [], entity_id: [] };
+      this._hiddenY2Targets = normalizeTargets();
     }
     else {
       try {
@@ -146,12 +147,7 @@ export class StorageMethods {
   }
 
   _normalizeTargets(value) {
-    const list = (item) => item == null ? [] : Array.isArray(item) ? item : [item];
-    return {
-      area_id: [...new Set(list(value.area_id))],
-      device_id: [...new Set(list(value.device_id))],
-      entity_id: [...new Set(list(value.entity_id))],
-    };
+    return normalizeTargets(value);
   }
 
   _saveTargets() {
@@ -159,12 +155,12 @@ export class StorageMethods {
     const url = new URL(location.href);
     url.searchParams.delete(SHARE_QUERY_PARAM);
     url.searchParams.delete(CARD_HANDOFF_QUERY_PARAM);
-    ["area_id", "device_id", "entity_id"].forEach((key) => {
+    TARGET_KEYS.forEach((key) => {
       url.searchParams.delete(key);
-      this._targets[key].forEach((value) => url.searchParams.append(key, value));
+      (this._targets[key] || []).forEach((value) => url.searchParams.append(key, value));
       const y2Key = `y2_${key}`;
       url.searchParams.delete(y2Key);
-      this._y2Targets[key].forEach((value) => url.searchParams.append(y2Key, value));
+      (this._y2Targets[key] || []).forEach((value) => url.searchParams.append(y2Key, value));
     });
     history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
@@ -584,9 +580,13 @@ export class StorageMethods {
     const targets = this._normalizeTargets(snapshot ? snapshot.targets : this._targets);
     const y2Targets = this._normalizeTargets(snapshot ? snapshot.y2_targets : this._y2Targets);
     const names = [
+      ...targets.floor_id.map((id) => this._floorName(id)),
+      ...targets.label_id.map((id) => this._labelName(id)),
       ...targets.area_id.map((id) => this._areaName(id)),
       ...targets.device_id.map((id) => this._deviceName(id)),
       ...targets.entity_id.map((id) => this._entityName(id)),
+      ...y2Targets.floor_id.map((id) => this._floorName(id)),
+      ...y2Targets.label_id.map((id) => this._labelName(id)),
       ...y2Targets.area_id.map((id) => this._areaName(id)),
       ...y2Targets.device_id.map((id) => this._deviceName(id)),
       ...y2Targets.entity_id.map((id) => this._entityName(id)),
@@ -698,10 +698,10 @@ export class StorageMethods {
     if (!this._targetCount()) return;
     this._archiveCurrentChart();
     this._activeSnapshot = null;
-    this._targets = { area_id: [], device_id: [], entity_id: [] };
-    this._hiddenTargets = { area_id: [], device_id: [], entity_id: [] };
-    this._y2Targets = { area_id: [], device_id: [], entity_id: [] };
-    this._hiddenY2Targets = { area_id: [], device_id: [], entity_id: [] };
+    this._targets = normalizeTargets();
+    this._hiddenTargets = normalizeTargets();
+    this._y2Targets = normalizeTargets();
+    this._hiddenY2Targets = normalizeTargets();
     this._excludeY2Comparison = false;
     this._resetPeriodSelection();
     this._saveTargets();
