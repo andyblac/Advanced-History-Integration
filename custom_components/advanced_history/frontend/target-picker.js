@@ -1212,6 +1212,9 @@ export class TargetPickerMethods {
     if (rowHost) controls.slot = "end";
     controls.style.cssText = [
       "display:inline-flex",
+      // HA treats slotted spans as decorative and puts them below the row's
+      // stretched hit area. These contain buttons and must receive clicks.
+      ...(rowHost ? ["position:relative", "z-index:1"] : []),
       "align-items:center",
       "gap:0",
       `margin-inline:${rowHost ? "0" : "-5px -3px"}`,
