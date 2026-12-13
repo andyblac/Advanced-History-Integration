@@ -72,6 +72,29 @@ test("temperature charts group together when metadata differs only in whitespace
   assert.deepEqual(groups[0].series, series);
 });
 
+test("retained temperature uses the live temperature chart when the display unit matches", () => {
+  const target = context();
+  const live = "sensor.room_temperature";
+  const retained = "sensor.deleted_temperature";
+  const delta = "sensor.deleted_temperature_delta";
+  target._hass.states[live].attributes.unit_of_measurement = "°F";
+  const metadata = new Map([
+    [retained, {
+      unit_class: "temperature",
+      statistics_unit_of_measurement: "°C",
+      display_unit_of_measurement: "°F",
+    }],
+    [delta, { unit_class: "temperature_delta", display_unit_of_measurement: "°F" }],
+  ]);
+  target._retainedStatistic = (id) => metadata.get(id);
+  const groups = GraphMethods.prototype._numericSeriesGroups.call(target, [live, retained, delta]);
+
+  assert.deepEqual(groups.map(({ unit, deviceClass, series }) => ({ unit, deviceClass, series })), [
+    { unit: "°F", deviceClass: "temperature", series: [live, retained] },
+    { unit: "°F", deviceClass: "temperature_delta", series: [delta] },
+  ]);
+});
+
 test("the explicit single-graph option keeps numeric series together", () => {
   const target = context(true);
   const series = ["sensor.room_temperature", "sensor.room_humidity"];

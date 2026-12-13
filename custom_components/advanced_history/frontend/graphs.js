@@ -2164,9 +2164,13 @@ export class GraphMethods {
       humidifier: "humidity",
       water_heater: "temperature",
     };
+    // Recorder preserves these two unit classes even after the entity is gone.
+    const retainedDeviceClass = ["temperature", "temperature_delta"].includes(statistic?.unit_class)
+      ? statistic.unit_class
+      : "";
     const deviceClass = String(specialDeviceClasses[domain]
       || state?.attributes?.device_class
-      || "").trim();
+      || retainedDeviceClass).trim();
     return {
       key: `${unit}\u0000${deviceClass}`,
       unit,
