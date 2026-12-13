@@ -2153,20 +2153,20 @@ export class GraphMethods {
     const nativeAttributeUnit = attribute
       ? historyAttributeUnit(this._hass, entity)
       : undefined;
-    const unit = nativeAttributeUnit
+    const unit = String(nativeAttributeUnit
       || state?.attributes?.unit_of_measurement
       || statistic?.display_unit_of_measurement
       || statistic?.statistics_unit_of_measurement
       || statistic?.unit_of_measurement
-      || "";
+      || "").trim();
     const specialDeviceClasses = {
       climate: "temperature",
       humidifier: "humidity",
       water_heater: "temperature",
     };
-    const deviceClass = specialDeviceClasses[domain]
+    const deviceClass = String(specialDeviceClasses[domain]
       || state?.attributes?.device_class
-      || "";
+      || "").trim();
     return {
       key: `${unit}\u0000${deviceClass}`,
       unit,
@@ -2205,9 +2205,7 @@ export class GraphMethods {
     return [...groups.values()];
   }
 
-  _numericSeriesGroupTitle(group) {
-    const unit = String(group.unit || "").trim();
-    const deviceClass = String(group.deviceClass || "").trim();
+  _numericSeriesGroupTitle({ unit, deviceClass }) {
     if (!deviceClass) return unit || this._customLocalize("numeric_history");
     const fallback = deviceClass
       .replaceAll("_", " ")

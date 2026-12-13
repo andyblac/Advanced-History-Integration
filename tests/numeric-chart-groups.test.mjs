@@ -57,6 +57,21 @@ test("numeric charts use Home Assistant's unit and device-class grouping", () =>
   );
 });
 
+test("temperature charts group together when metadata differs only in whitespace", () => {
+  const target = context();
+  const setpoint = "sensor.temperature_setpoint";
+  target._hass.states[setpoint] = {
+    attributes: { device_class: "temperature ", unit_of_measurement: "°C\u00a0" },
+  };
+  const series = ["sensor.room_temperature", "sensor.outside_temperature", setpoint];
+  const groups = GraphMethods.prototype._numericSeriesGroups.call(target, series);
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].unit, "°C");
+  assert.equal(groups[0].deviceClass, "temperature");
+  assert.deepEqual(groups[0].series, series);
+});
+
 test("the explicit single-graph option keeps numeric series together", () => {
   const target = context(true);
   const series = ["sensor.room_temperature", "sensor.room_humidity"];
