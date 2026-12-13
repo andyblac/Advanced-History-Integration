@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { cardConfigToSnapshot } from "../custom_components/advanced_history/frontend/card-handoff.js";
+import { GraphMethods } from "../custom_components/advanced_history/frontend/graphs.js";
 import { StorageMethods } from "../custom_components/advanced_history/frontend/storage.js";
 import { ShareMethods } from "../custom_components/advanced_history/frontend/share.js";
 import { TargetPickerMethods } from "../custom_components/advanced_history/frontend/target-picker.js";
@@ -64,6 +66,103 @@ function browserState(t, url) {
   }
   return { saved, replaced };
 }
+
+test("a retained statistic survives handoff on Y2 and uses live history when the entity returns", async () => {
+  const panel = context();
+  const entity = "sensor.old_temperature";
+  const statistic = { statistic_id: entity, name: "Old temperature", display_unit_of_measurement: "°C" };
+  panel._entities.push({ entity_id: entity, name: "Room temperature", disabled_by: "integration" });
+  panel._hass.callWS = async (message) => {
+    assert.deepEqual(message, { type: "recorder/list_statistic_ids" });
+    return [statistic, { statistic_id: "external:other" }];
+  };
+  await panel._loadRetainedStatistics();
+  assert.deepEqual([...panel._retainedStatistics.keys()], [entity]);
+
+  const saved = cardConfigToSnapshot({
+    entities: [{ statistic_id: entity, y_axis: "secondary", enabled: false }],
+  });
+  panel._y2Targets = normalizeTargets(saved.y2_targets);
+  panel._hiddenY2Targets = normalizeTargets(saved.hidden_y2_targets);
+  panel._activeSnapshot = { attribute_selection: { [entity]: ["old_attribute"] } };
+  Object.assign(panel, {
+    _seriesDescriptor: GraphMethods.prototype._seriesDescriptor,
+    _seriesKey: GraphMethods.prototype._seriesKey,
+    _defaultEntityOptions: () => ({}),
+    _effectiveCompare: () => null,
+    _mergeCompareOptions: () => null,
+    _withTimeRangeComparisonLayout: (compare) => compare,
+    _y2ComparisonValue: () => null,
+    _detailModeValue: () => "manual",
+  });
+  const ids = panel._resolvedEntityIds();
+  const series = GraphMethods.prototype._seriesDescriptors.call(panel, ids, {});
+  assert.deepEqual(series, [{ entity, attribute: null, key: entity }]);
+  assert.equal(GraphMethods.prototype._isNumeric.call(panel, series[0]), true);
+  assert.equal(GraphMethods.prototype._numericSeriesGroup.call(panel, series[0]).unit, "°C");
+  const options = { [entity]: { data_source: "history", attribute: "old_attribute" } };
+  const cardRow = GraphMethods.prototype._entityCardConfig.call(panel, entity, "timeline", {}, options);
+  assert.deepEqual(cardRow, {
+    statistic_id: entity,
+    name: "Room temperature",
+    y_axis: "secondary",
+    enabled: false,
+  });
+  assert.equal(GraphMethods.prototype._manualDetailEntityOptions.call(panel, cardRow, "timeline"), cardRow);
+
+  panel._hass.states[entity] = { state: "20", attributes: { state_class: "measurement" } };
+  const restored = GraphMethods.prototype._entityCardConfig.call(panel, entity, "timeline", {}, {});
+  assert.equal(restored.entity, entity);
+  assert.equal(restored.statistic_id, undefined);
+});
+
+test("the native search adds a retained statistics filter without replacing its other filters", (t) => {
+  const panel = context();
+  panel._entities = [
+    { entity_id: "sensor.disabled", disabled_by: "integration" },
+    { entity_id: "sensor.enabled" },
+  ];
+  panel._hass.states = { "sensor.live": { state: "20" } };
+  const ids = ["sensor.deleted", "sensor.disabled", "sensor.enabled", "sensor.live"];
+  panel._retainedStatistics = new Map(ids.map((id) => [id, { statistic_id: id }]));
+  panel._customLocalize = () => "Retained statistics";
+  const nativeGetItems = t.mock.fn(() => [{ id: "device________abc" }]);
+  const nativeSections = [{ id: "device", label: "Devices" }];
+  const genericPicker = {
+    sections: nativeSections,
+    getItems: nativeGetItems,
+    addEventListener: t.mock.fn(),
+  };
+  const targetPicker = { value: { entity_id: [] } };
+  panel._syncRetainedStatisticFilter(genericPicker, targetPicker);
+  panel._syncRetainedStatisticFilter(genericPicker, targetPicker);
+  assert.equal(genericPicker.sections.length, 2);
+  assert.equal(genericPicker.sections[0], nativeSections[0]);
+  const { id: section, label } = genericPicker.sections[1];
+  assert.equal(label, "Retained statistics");
+  assert.deepEqual(genericPicker.getItems("", section).map(({ id }) => id), [
+    "entity________sensor.deleted",
+    "entity________sensor.disabled",
+  ]);
+  assert.deepEqual(genericPicker.getItems("disabled", section).map(({ id }) => id), [
+    "entity________sensor.disabled",
+  ]);
+  assert.deepEqual(genericPicker.getItems("disabled", "device"), [{ id: "device________abc" }]);
+  assert.deepEqual(nativeGetItems.mock.calls[0].arguments, ["disabled", "device"]);
+  assert.deepEqual(genericPicker.getItems("sensor.disabled").map((item) => item.id || item), [
+    "device________abc", label, "entity________sensor.disabled",
+  ]);
+  targetPicker.value = { entity_id: "sensor.disabled" };
+  assert.deepEqual(genericPicker.getItems("disabled", section), []);
+
+  genericPicker.sections = nativeSections;
+  genericPicker.getItems = nativeGetItems;
+  const [event, reopen] = genericPicker.addEventListener.mock.calls[0].arguments;
+  assert.equal(event, "picker-opened");
+  reopen();
+  assert.equal(genericPicker.sections.length, 2);
+  assert.equal(genericPicker.addEventListener.mock.callCount(), 1);
+});
 
 test("normalization retains scalar and repeated labels/floors and accepts old snapshots", () => {
   const panel = context();

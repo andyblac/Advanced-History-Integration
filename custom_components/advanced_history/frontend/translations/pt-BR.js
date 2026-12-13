@@ -63,6 +63,7 @@ export default {
   "detail_resolution_date": "diariamente",
   "detail_resolution_week": "semanalmente",
   "native_picker_error": "Não foi possível carregar o seletor de alvos nativo do Home Assistant: {error}",
+  "retained_statistics": "Estatísticas preservadas",
   "y2_broad_target_warning": "Alvos abrangentes no Y2 podem incluir tipos de medição diferentes e produzir resultados inesperados. Use o filtro Tipo para selecionar um único tipo, como Temperatura.",
   "card_missing_title": "Statistics Graph Chart Card é necessário",
   "card_load_error": "O Advanced History não pode exibir gráficos até que o Statistics Graph Chart Card esteja instalado e registrado como um recurso do painel. Instale-o com o HACS, volte aqui e selecione Tentar novamente. Se ele já estiver instalado, verifique Configurações → Painéis → Recursos.",

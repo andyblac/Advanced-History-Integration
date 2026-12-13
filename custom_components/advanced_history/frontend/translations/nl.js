@@ -63,6 +63,7 @@ export default {
   "detail_resolution_date": "dagelijks",
   "detail_resolution_week": "wekelijks",
   "native_picker_error": "De ingebouwde doelkiezer van Home Assistant kon niet worden geladen: {error}",
+  "retained_statistics": "Bewaarde statistieken",
   "y2_broad_target_warning": "Brede doelen op Y2 kunnen verschillende meettypen bevatten en onverwachte resultaten opleveren. Gebruik het filter Type om één type te selecteren, zoals Temperatuur.",
   "card_missing_title": "Statistics Graph Chart Card is vereist",
   "card_load_error": "Advanced History kan geen grafieken tonen totdat Statistics Graph Chart Card is geïnstalleerd en als dashboardbron is geregistreerd. Installeer de kaart met HACS, keer hier terug en kies Opnieuw proberen. Controleer Instellingen → Dashboards → Bronnen als de kaart al is geïnstalleerd.",

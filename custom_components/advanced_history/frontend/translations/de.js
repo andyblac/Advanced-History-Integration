@@ -63,6 +63,7 @@ export default {
   "detail_resolution_date": "täglich",
   "detail_resolution_week": "wöchentlich",
   "native_picker_error": "Die native Zielauswahl von Home Assistant konnte nicht geladen werden: {error}",
+  "retained_statistics": "Gespeicherte Statistiken",
   "y2_broad_target_warning": "Umfassende Ziele auf Y2 können verschiedene Messtypen enthalten und zu unerwarteten Ergebnissen führen. Wählen Sie mit dem Filter „Typ“ einen einzelnen Typ aus, z. B. Temperatur.",
   "card_missing_title": "Statistics Graph Chart Card ist erforderlich",
   "card_load_error": "Advanced History kann keine Diagramme anzeigen, bis Statistics Graph Chart Card installiert und als Dashboard-Ressource registriert ist. Installiere sie mit HACS, kehre dann hierher zurück und wähle Wiederholen. Wenn sie bereits installiert ist, prüfe Einstellungen → Dashboards → Ressourcen.",

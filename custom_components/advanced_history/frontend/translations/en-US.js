@@ -63,6 +63,7 @@ export default {
   "detail_resolution_date": "daily",
   "detail_resolution_week": "weekly",
   "native_picker_error": "Home Assistant's native target picker could not be loaded: {error}",
+  "retained_statistics": "Retained statistics",
   "y2_broad_target_warning": "Broad targets on Y2 may include different measurement types and produce unexpected results. Use the Type filter to select one type, such as Temperature.",
   "card_missing_title": "Statistics Graph Chart Card is required",
   "card_load_error": "Advanced History cannot display charts until Statistics Graph Chart Card is installed and registered as a dashboard resource. Install it with HACS, then return here and select Retry. If it is already installed, check Settings → Dashboards → Resources.",

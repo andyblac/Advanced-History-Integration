@@ -6,6 +6,8 @@ const TARGET_SOURCE_FILTERS = [
   ["types", "ha-filter-entity-types"],
   ["integrations", "ha-filter-integrations"],
 ];
+const RETAINED_STATISTICS_SECTION = "advanced-history-retained-statistics";
+const retainedStatisticsPickerItems = new WeakMap();
 
 const TARGET_SOURCES_ICON_PATH = "M8 13C6.14 13 4.59 14.28 4.14 16H2V18H4.14C4.59 19.72 6.14 21 8 21S11.41 19.72 11.86 18H22V16H11.86C11.41 14.28 9.86 13 8 13M8 19C6.9 19 6 18.1 6 17C6 15.9 6.9 15 8 15S10 15.9 10 17C10 18.1 9.1 19 8 19M19.86 6C19.41 4.28 17.86 3 16 3S12.59 4.28 12.14 6H2V8H12.14C12.59 9.72 14.14 11 16 11S19.41 9.72 19.86 8H22V6H19.86M16 9C14.9 9 14 8.1 14 7C14 5.9 14.9 5 16 5S18 5.9 18 7C18 8.1 17.1 9 16 9Z";
 
@@ -499,6 +501,82 @@ export class TargetPickerMethods {
     }
   }
 
+  async _loadRetainedStatistics() {
+    try {
+      const rows = await this._hass.callWS({ type: "recorder/list_statistic_ids" });
+      this._retainedStatistics = new Map(rows
+        .filter(({ statistic_id: id }) => /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id))
+        .map((row) => [row.statistic_id, row]));
+    } catch (error) {
+      console.debug("Advanced History: retained statistics lookup failed", error);
+    }
+  }
+
+  _retainedStatistic(entityId) {
+    return this._hass.states[entityId] ? undefined : this._retainedStatistics?.get(entityId);
+  }
+
+  _retainedStatisticChoices() {
+    if (!this._retainedStatistics?.size) return [];
+    const enabledRegistryIds = new Set(
+      this._entities.filter((entity) => !entity.disabled_by).map((entity) => entity.entity_id)
+    );
+    return [...this._retainedStatistics.keys()]
+      .filter((id) => !enabledRegistryIds.has(id) && this._retainedStatistic(id))
+      .sort((left, right) => left.localeCompare(right));
+  }
+
+  _syncRetainedStatisticFilter(genericPicker, targetPicker) {
+    if (!Array.isArray(genericPicker.sections) || typeof genericPicker.getItems !== "function") return;
+    const previous = retainedStatisticsPickerItems.get(genericPicker);
+    const hasSection = genericPicker.sections.some((section) => section?.id === RETAINED_STATISTICS_SECTION);
+    if (hasSection && previous === genericPicker.getItems) return;
+    if (!this._retainedStatisticChoices().length) return;
+    const label = this._customLocalize("retained_statistics");
+    if (!hasSection) {
+      genericPicker.sections = [
+        ...genericPicker.sections,
+        { id: RETAINED_STATISTICS_SECTION, label },
+      ];
+    }
+
+    if (previous === genericPicker.getItems) return;
+    if (!previous) {
+      // The target picker may restore its own properties on a later render.
+      genericPicker.addEventListener("picker-opened", () => {
+        this._syncRetainedStatisticFilter(genericPicker, targetPicker);
+      });
+    }
+    const nativeGetItems = genericPicker.getItems.bind(genericPicker);
+    const getItems = (search, section) => {
+      const retainedOnly = section === RETAINED_STATISTICS_SECTION;
+      const query = (search || "").trim().toLocaleLowerCase();
+      if (!retainedOnly && (section || !query)) return nativeGetItems(search, section);
+      const selected = normalizeTargets(targetPicker.value).entity_id;
+      const matches = this._retainedStatisticChoices().flatMap((id) => {
+        if (selected.includes(id)) return [];
+        const name = this._entityName(id);
+        if (!`${name} ${id}`.toLocaleLowerCase().includes(query)) return [];
+        return [{
+          // Use the same value format as native entity results so the
+          // target picker handles both adding and replacing selections.
+          id: `entity________${id}`,
+          primary: name,
+          secondary: name === id ? undefined : id,
+          icon: "mdi:chart-line",
+        }];
+      });
+      if (retainedOnly) return matches;
+      const nativeItems = nativeGetItems(search, section);
+      return matches.length ? [...(nativeItems || []), label, ...matches] : nativeItems;
+    };
+    retainedStatisticsPickerItems.set(genericPicker, getItems);
+    genericPicker.getItems = getItems;
+    void genericPicker.updateComplete?.then(() => {
+      if (genericPicker.getItems === getItems) genericPicker.refreshItems?.();
+    });
+  }
+
   async _renderNativeTargetPicker(axis = "primary") {
     const secondary = axis === "secondary";
     const host = this.shadowRoot.getElementById(
@@ -665,7 +743,8 @@ export class TargetPickerMethods {
         entity_id: entityId,
         state: "unavailable",
         attributes: {
-          friendly_name: registry?.name || registry?.original_name || objectName,
+          friendly_name: registry?.name || registry?.original_name
+            || this._retainedStatistic?.(entityId)?.name || objectName,
           ...(registry?.icon ? { icon: registry.icon } : {}),
         },
         context: { id: null, parent_id: null, user_id: null },
@@ -928,6 +1007,9 @@ export class TargetPickerMethods {
         : picker;
       if (!targetPicker) return;
       await targetPicker.updateComplete;
+      if (picker !== this[pickerKey] || syncId !== this[syncKey]) return;
+      const genericPicker = targetPicker.shadowRoot?.querySelector("ha-generic-picker");
+      if (genericPicker) this._syncRetainedStatisticFilter(genericPicker, targetPicker);
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))
       );
@@ -962,7 +1044,6 @@ export class TargetPickerMethods {
           : "",
         secondary ? ".add-target-wrapper,.items{justify-content:flex-end}" : "",
       ].join("");
-      const genericPicker = targetPicker.shadowRoot.querySelector("ha-generic-picker");
       if (genericPicker) {
         await genericPicker.updateComplete;
         if (picker !== this[pickerKey] || syncId !== this[syncKey]) return;
@@ -1011,7 +1092,7 @@ export class TargetPickerMethods {
         this._bindNativeTargetRowVisibility(chip, axis);
         const kind = `${type}_id`;
         const hidden = Boolean(hiddenTargets[kind]?.includes(itemId));
-        const unavailable = kind === "entity_id" && (
+        const unavailable = kind === "entity_id" && !this._retainedStatistic?.(itemId) && (
           !this._hass.states[itemId]
           || this._hass.states[itemId].state === "unavailable"
         );
@@ -1784,7 +1865,10 @@ export class TargetPickerMethods {
         if (!hidden.entity_id.includes(entityId)) enabled.add(entityId);
       }
       return {
-        ids: new Set([...ids].filter((id) => this._entityMatchesSourceFilters(id, axis))),
+        ids: new Set([...ids].filter((id) => (
+          (this._hass.states[id] || (targets.entity_id.includes(id) && this._retainedStatistic(id)))
+          && this._entityMatchesSourceFilters(id, axis)
+        ))),
         enabled: new Set(
           [...enabled].filter((id) => this._entityMatchesSourceFilters(id, axis))
         ),
@@ -1794,12 +1878,9 @@ export class TargetPickerMethods {
     const secondary = this._secondaryAxisVisible()
       ? resolve(this._y2Targets, this._hiddenY2Targets, "secondary")
       : { ids: new Set(), enabled: new Set() };
-    const available = [...new Set([...primary.ids, ...secondary.ids])]
-      .filter((id) => this._hass.states[id]);
+    const available = [...new Set([...primary.ids, ...secondary.ids])];
     this._enabledResolvedEntityIds = new Set([...primary.enabled, ...secondary.enabled]);
-    this._y2ResolvedEntityIds = new Set(
-      [...secondary.ids].filter((id) => this._hass.states[id])
-    );
+    this._y2ResolvedEntityIds = secondary.ids;
     if (available.length > this.maxEntities) {
       this._notice = this._customLocalize("entity_limit", { count: available.length, max: this.maxEntities });
       const limited = available.slice(0, this.maxEntities);
@@ -1820,7 +1901,11 @@ export class TargetPickerMethods {
   _labelName(id) { return this._labels?.find((label) => label.label_id === id)?.name || id; }
   _areaName(id) { return this._areas.find((area) => area.area_id === id)?.name || id || this._localize("ui.components.device-picker.no_area", "No area"); }
   _deviceName(id) { const device = this._devices.find((item) => item.id === id); return device?.name_by_user || device?.name || id; }
-  _baseEntityName(id) { const state = this._hass.states[id]; const registry = this._entities.find((item) => item.entity_id === id); return registry?.name || state?.attributes?.friendly_name || id; }
+  _baseEntityName(id) {
+    const state = this._hass.states[id];
+    const registry = this._entities.find((item) => item.entity_id === id);
+    return registry?.name || state?.attributes?.friendly_name || this._retainedStatistic(id)?.name || id;
+  }
   _entityName(id) {
     const customName = this._effectiveEntityOptionsConfig?.()?.[id]?.name;
     return String(customName || "").trim() || this._baseEntityName(id);

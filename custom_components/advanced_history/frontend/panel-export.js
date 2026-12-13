@@ -148,6 +148,11 @@ function dashboardGraphConfig(config, panelConfig = {}) {
       if (!Object.prototype.hasOwnProperty.call(row, "compare")) {
         delete merged.compare;
       }
+      if (row.statistic_id && !row.entity) {
+        delete merged.entity;
+        delete merged.attribute;
+        delete merged.data_source;
+      }
       return merged;
     });
   }

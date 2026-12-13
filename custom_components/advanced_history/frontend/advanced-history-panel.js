@@ -32,6 +32,7 @@ export class AdvancedHistoryPanel extends HTMLElement {
     this._labels = [];
     this._devices = [];
     this._entities = [];
+    this._retainedStatistics = new Map();
     this._targets = normalizeTargets();
     this._hiddenTargets = normalizeTargets();
     this._y2Targets = normalizeTargets();
@@ -359,6 +360,7 @@ export class AdvancedHistoryPanel extends HTMLElement {
       this._entities = Object.keys(this._hass.states).map((entity_id) => ({ entity_id }));
     }
     await Promise.all([
+      this._loadRetainedStatistics(),
       this._loadPeriodSelectorTranslations(),
       this._ensureCardLoaded(),
       this._loadSyncedBookmarks(),

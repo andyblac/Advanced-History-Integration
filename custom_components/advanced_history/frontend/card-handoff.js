@@ -86,7 +86,7 @@ export function cardConfigToSnapshot(config, period = null, singleGraph = false)
   const comparisons = [];
   let hasStateStrips = false;
   for (const row of cardRows(config)) {
-    const entityId = typeof row === "string" ? row : row?.entity;
+    const entityId = typeof row === "string" ? row : row?.entity || row?.statistic_id;
     if (!validEntityId(entityId)) continue;
     if (!entityIds.includes(entityId)) entityIds.push(entityId);
     if (row && typeof row === "object" && !Array.isArray(row)) {

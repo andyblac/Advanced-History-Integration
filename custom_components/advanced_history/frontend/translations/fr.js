@@ -63,6 +63,7 @@ export default {
   "detail_resolution_date": "quotidiennement",
   "detail_resolution_week": "hebdomadairement",
   "native_picker_error": "Le sélecteur de cibles natif de Home Assistant n’a pas pu être chargé : {error}",
+  "retained_statistics": "Statistiques conservées",
   "y2_broad_target_warning": "Les cibles étendues sur Y2 peuvent inclure différents types de mesure et produire des résultats inattendus. Utilisez le filtre Type pour sélectionner un seul type, tel que Température.",
   "card_missing_title": "Statistics Graph Chart Card est requise",
   "card_load_error": "Advanced History ne peut pas afficher de graphiques tant que Statistics Graph Chart Card n’est pas installée et enregistrée comme ressource de tableau de bord. Installez-la avec HACS, revenez ici, puis sélectionnez Réessayer. Si elle est déjà installée, vérifiez Paramètres → Tableaux de bord → Ressources.",

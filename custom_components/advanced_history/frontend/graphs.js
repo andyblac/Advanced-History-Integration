@@ -1009,6 +1009,7 @@ export class GraphMethods {
     if (
       mode === "state_timeline"
       || this._detailModeValue() !== "manual"
+      || (configured?.statistic_id && !configured.entity)
       || configured?.data_source != null
     ) return configured;
     // SGCC may move high-rate sensors to long-term statistics automatically.
@@ -1110,7 +1111,7 @@ export class GraphMethods {
         if (configured.graph_type === "state_strip") return;
         const axis = configured.y_axis === "secondary" ? "secondary" : "primary";
         if (
-          configured.attribute == null
+          configured.entity && configured.attribute == null
           && (
             transforms[configured.entity] === "running_total"
             || axisTransforms[axis] === true
@@ -1260,6 +1261,15 @@ export class GraphMethods {
       time_zone: cardOptions.time_zone ?? this._resolvedTimeZone(),
       ...this._panelGraphHourOptions(),
     };
+    if (entities.some((row) => row.statistic_id && !row.entity)) {
+      // The card needs a bucketed view to display a statistics-only series.
+      if (config.group_by === "raw") config.group_by = "hour";
+      if (Array.isArray(config.auto_scale_rules)) {
+        config.auto_scale_rules = config.auto_scale_rules.map((rule) => (
+          rule?.group_by === "raw" ? { ...rule, group_by: "hour" } : rule
+        ));
+      }
+    }
     if (!this._dashboardCardMode) {
       config.show_date_picker = false;
       config.date_picker_group = this._periodSyncGroup?.();
@@ -2138,12 +2148,16 @@ export class GraphMethods {
   _numericSeriesGroup(value) {
     const { entity, attribute } = this._seriesDescriptor(value);
     const state = this._hass.states[entity];
+    const statistic = this._retainedStatistic?.(entity);
     const domain = entity.split(".")[0];
     const nativeAttributeUnit = attribute
       ? historyAttributeUnit(this._hass, entity)
       : undefined;
     const unit = nativeAttributeUnit
       || state?.attributes?.unit_of_measurement
+      || statistic?.display_unit_of_measurement
+      || statistic?.statistics_unit_of_measurement
+      || statistic?.unit_of_measurement
       || "";
     const specialDeviceClasses = {
       climate: "temperature",
@@ -2238,6 +2252,11 @@ export class GraphMethods {
     };
 
     for (const entity of entityIds) {
+      if (this._retainedStatistic?.(entity)) {
+        explicitlySelected.add(entity);
+        add(entity);
+        continue;
+      }
       const selection = selectedAttributes?.[entity];
       if (Array.isArray(selection) && selection.length) {
         explicitlySelected.add(entity);
@@ -2277,6 +2296,7 @@ export class GraphMethods {
 
   _isNumeric(value) {
     const { entity, attribute } = this._seriesDescriptor(value);
+    if (!attribute && this._retainedStatistic?.(entity)) return true;
     const state = this._hass.states[entity];
     const domain = entity.split(".")[0];
     if (attribute) {
@@ -2368,9 +2388,20 @@ export class GraphMethods {
       delete options.state_map;
       options.y_axis = secondaryAxis ? "secondary" : "primary";
       if (secondaryAxis && this._excludeY2Comparison) compare = null;
-      return compare == null
-        ? { ...options, entity, enabled }
-        : { ...options, entity, enabled, compare };
+      const statistic = this._retainedStatistic?.(entity);
+      const identity = statistic ? { statistic_id: entity } : { entity };
+      if (statistic) {
+        delete options.entity;
+        delete options.attribute;
+        delete options.data_source;
+        options.name ??= this._baseEntityName(entity);
+      }
+      return {
+        ...options,
+        ...identity,
+        enabled,
+        ...(compare == null ? {} : { compare }),
+      };
     }
     const configuredStateMap = attribute
       && typeof this._attributeValue(this._hass.states[entity], attribute) === "boolean"
