@@ -2170,7 +2170,8 @@ export class GraphMethods {
       : "";
     const deviceClass = String(specialDeviceClasses[domain]
       || state?.attributes?.device_class
-      || retainedDeviceClass).trim();
+      || retainedDeviceClass).trim()
+      || (["°C", "°F", "K"].includes(unit) ? "temperature" : "");
     return {
       key: `${unit}\u0000${deviceClass}`,
       unit,

@@ -72,6 +72,27 @@ test("temperature charts group together when metadata differs only in whitespace
   assert.deepEqual(groups[0].series, series);
 });
 
+test("an unclassified temperature setpoint joins the chart with the same unit", () => {
+  const target = context();
+  const inlet = "sensor.room_temperature";
+  const setpoint = "number.temperature_setpoint";
+  const delta = "sensor.temperature_delta";
+  const fahrenheit = "sensor.fahrenheit_temperature";
+  Object.assign(target._hass.states, {
+    [setpoint]: { attributes: { unit_of_measurement: "°C" } },
+    [delta]: { attributes: { device_class: "temperature_delta", unit_of_measurement: "°C" } },
+    [fahrenheit]: { attributes: { unit_of_measurement: "°F" } },
+  });
+  const series = [setpoint, inlet, delta, fahrenheit];
+  const groups = GraphMethods.prototype._numericSeriesGroups.call(target, series);
+
+  assert.deepEqual(groups.map(({ unit, deviceClass, series }) => ({ unit, deviceClass, series })), [
+    { unit: "°C", deviceClass: "temperature", series: [setpoint, inlet] },
+    { unit: "°C", deviceClass: "temperature_delta", series: [delta] },
+    { unit: "°F", deviceClass: "temperature", series: [fahrenheit] },
+  ]);
+});
+
 test("retained temperature uses the live temperature chart when the display unit matches", () => {
   const target = context();
   const live = "sensor.room_temperature";
