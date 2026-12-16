@@ -1347,12 +1347,11 @@ export class GraphMethods {
         );
         shell.append(editorButton);
         if (mode !== "state_timeline" && !this._activeSnapshot?.single_graph) {
-          const primary = series.map((item) => this._seriesDescriptor(item)).filter(
+          const candidates = series.map((item) => this._seriesDescriptor(item)).filter(
             ({ key, entity }) => !stateStripKeys.has(key)
-              && !this._y2ResolvedEntityIds?.has(entity)
               && this._enabledResolvedEntityIds?.has(entity) !== false,
           );
-          this._addSplitButton(shell, primary);
+          this._addSplitButton(shell, candidates);
         }
       }
       this._mountConfiguredGraphCard(host, shell, card);
@@ -2158,17 +2157,18 @@ export class GraphMethods {
     if (splits.length) chart.splits = splits;
     else delete chart.splits;
     this._activeSnapshot = chart;
+    this._saveTargets();
     this._recordChange(null, true);
     this._renderGraphs();
   }
 
-  _addSplitButton(shell, primary) {
+  _addSplitButton(shell, candidates) {
     const splits = this._activeSnapshot?.splits;
     const canReset = Array.isArray(splits) && splits.length > 0;
-    if (primary.length < 2 && !canReset) return;
+    if (candidates.length < 2 && !canReset) return;
     const button = document.createElement("button");
     button.className = "graph-split icon-button";
-    button.title = this._customLocalize(primary.length < 2 ? "reset_splits" : "split_chart");
+    button.title = this._customLocalize(candidates.length < 2 ? "reset_splits" : "split_chart");
     button.setAttribute("aria-label", button.title);
     button.innerHTML = '<ha-icon icon="mdi:call-split"></ha-icon>';
     button.addEventListener("click", () => {
@@ -2176,7 +2176,7 @@ export class GraphMethods {
       dialog.className = "split-dialog";
       dialog.setAttribute("aria-label", button.title);
       const heading = document.createElement("h3");
-      heading.textContent = primary.length < 2 ? button.title : this._customLocalize("move_to_chart");
+      heading.textContent = candidates.length < 2 ? button.title : this._customLocalize("move_to_chart");
       dialog.append(heading);
       const selected = new Set();
       const actions = document.createElement("div");
@@ -2192,7 +2192,7 @@ export class GraphMethods {
       };
       action(this._localize("ui.common.cancel", "Cancel"));
       if (canReset) action(this._customLocalize("reset_splits"), () => this._setChartSplits([]));
-      if (primary.length > 1) {
+      if (candidates.length > 1) {
         const submit = action(button.title, () => {
           const remaining = (canReset ? splits : []).filter(Array.isArray)
             .map((keys) => keys.filter((key) => !selected.has(key)))
@@ -2200,16 +2200,17 @@ export class GraphMethods {
           this._setChartSplits([...remaining, [...selected]]);
         });
         submit.disabled = true;
-        for (const { entity, attribute, key } of primary) {
+        for (const { entity, attribute, key } of candidates) {
           const label = document.createElement("label");
           const input = document.createElement("input");
           input.type = "checkbox";
           input.onchange = () => {
             if (input.checked) selected.add(key);
             else selected.delete(key);
-            submit.disabled = !selected.size || selected.size === primary.length;
+            submit.disabled = !selected.size || selected.size === candidates.length;
           };
-          const name = this._entityName(entity);
+          const axis = this._y2ResolvedEntityIds?.has(entity) ? " (Y2)" : "";
+          const name = this._entityName(entity) + axis;
           label.append(input, attribute ? `${name} (${attribute})` : name);
           label.title = key;
           dialog.append(label);
@@ -2286,8 +2287,8 @@ export class GraphMethods {
       // must not become a separate unit/device-class graph of its own.
       primaryGroup.series.push(...secondarySeries);
     }
-    // Partition only within an existing unit/device class. Keep Y2 on the
-    // first chart, even when the original primary series have been removed.
+    // Split after Y2 overlay so either axis can be separated without
+    // moving a series to another axis or merging unrelated charts.
     const splits = this._activeSnapshot?.splits;
     if (!Array.isArray(splits) || !splits.length) return [...groups.values()];
     const membership = new Map();
@@ -2297,19 +2298,15 @@ export class GraphMethods {
     return [...groups.values()].flatMap((group) => {
       const parts = new Map();
       for (const item of group.series) {
-        if (secondarySeries.includes(item)) continue;
         const id = membership.get(this._seriesDescriptor(item).key) || 0;
         if (!parts.has(id)) parts.set(id, []);
         parts.get(id).push(item);
       }
-      if (!parts.size) return [group];
-      const charts = [...parts.keys()].sort((a, b) => a - b).map((id) => ({
-        ...group,
-        key: id ? `${group.key}\u0000${id}` : group.key,
-        series: parts.get(id),
-      }));
-      if (group === groups.values().next().value) charts[0].series.push(...secondarySeries);
-      return charts;
+      return [...parts.keys()].sort((a, b) => a - b).map((id) => {
+        const items = parts.get(id);
+        const first = this._numericSeriesGroup(items[0]);
+        return { ...first, key: id ? `${group.key}\u0000${id}` : group.key, series: items };
+      });
     });
   }
 

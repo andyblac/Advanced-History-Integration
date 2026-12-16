@@ -280,6 +280,7 @@ test("splits partition automatic charts without mixing units or moving Y2", () =
 test("split state follows the current chart and resets without losing its settings", () => {
   const target = context();
   let renders = 0;
+  target._saveTargets = () => {};
   Object.assign(target, {
     _clone: structuredClone,
     _recordChange() {},
@@ -292,4 +293,17 @@ test("split state follows the current chart and resets without losing its settin
   GraphMethods.prototype._setChartSplits.call(target, []);
   assert.deepEqual(target._activeSnapshot, original);
   assert.equal(renders, 2);
+});
+
+test("splitting either side of an overlay keeps Y2 independent with the correct heading", () => {
+  const target = context();
+  const series = ["sensor.room_temperature", "sensor.room_humidity"];
+  target._y2ResolvedEntityIds = new Set([series[1]]);
+  for (const key of series) {
+    target._activeSnapshot.splits = [[key]];
+    const charts = GraphMethods.prototype._numericSeriesGroups.call(target, series);
+    assert.deepEqual(charts[1].series, [key]);
+    assert.deepEqual(charts.find((group) => group.unit === "%").series, [series[1]]);
+    assert.deepEqual(charts.find((group) => group.unit === "°C").series, [series[0]]);
+  }
 });

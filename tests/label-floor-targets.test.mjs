@@ -303,3 +303,23 @@ test("selecting labels and floors on the other axis moves them without dropping 
   assert.deepEqual(picker.value, panel._y2Targets);
   assert.deepEqual(panel._resolvedEntityIds(), ["sensor.direct", "sensor.device", "sensor.area", "sensor.floor"]);
 });
+
+test("split URLs restore without local state and reset without leaving a stale parameter", async (t) => {
+  const { replaced } = browserState(t, "https://ha.test/advanced-history?entity_id=sensor.room&y2_entity_id=sensor.floor");
+  const panel = context();
+  panel._loadCurrentSnapshot = () => null;
+  await panel._loadTargets();
+  const splits = [["sensor.floor"], ["climate.room::temperature"]];
+  panel._activeSnapshot = { splits };
+  panel._saveTargets();
+  const saved = new URL(replaced.at(-1), "https://ha.test");
+  location.search = saved.search;
+  const restored = context();
+  restored._loadCurrentSnapshot = () => null;
+  await restored._loadTargets();
+  assert.deepEqual(restored._activeSnapshot.splits, splits);
+  assert.deepEqual(restored._y2Targets.entity_id, ["sensor.floor"]);
+  delete restored._activeSnapshot.splits;
+  restored._saveTargets();
+  assert.equal(new URL(replaced.at(-1), "https://ha.test").searchParams.has("splits"), false);
+});
