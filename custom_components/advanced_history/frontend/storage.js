@@ -492,6 +492,7 @@ export class StorageMethods {
       "graph_height",
       "source_graph_height",
       "single_graph",
+      "splits",
       "attribute_selection",
       "series_transforms",
       "running_total_axes",

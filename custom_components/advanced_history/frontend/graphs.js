@@ -1346,6 +1346,14 @@ export class GraphMethods {
           () => this._openGraphEditor(series, mode, title),
         );
         shell.append(editorButton);
+        if (mode !== "state_timeline" && !this._activeSnapshot?.single_graph) {
+          const primary = series.map((item) => this._seriesDescriptor(item)).filter(
+            ({ key, entity }) => !stateStripKeys.has(key)
+              && !this._y2ResolvedEntityIds?.has(entity)
+              && this._enabledResolvedEntityIds?.has(entity) !== false,
+          );
+          this._addSplitButton(shell, primary);
+        }
       }
       this._mountConfiguredGraphCard(host, shell, card);
       this._observeRenderedGraphDataSource(card);
@@ -2145,6 +2153,77 @@ export class GraphMethods {
     this._renderGraphs();
   }
 
+  _setChartSplits(splits) {
+    const chart = this._activeSnapshot ? this._clone(this._activeSnapshot) : this._captureSnapshot().chart;
+    if (splits.length) chart.splits = splits;
+    else delete chart.splits;
+    this._activeSnapshot = chart;
+    this._recordChange(null, true);
+    this._renderGraphs();
+  }
+
+  _addSplitButton(shell, primary) {
+    const splits = this._activeSnapshot?.splits;
+    const canReset = Array.isArray(splits) && splits.length > 0;
+    if (primary.length < 2 && !canReset) return;
+    const button = document.createElement("button");
+    button.className = "graph-split icon-button";
+    button.title = this._customLocalize(primary.length < 2 ? "reset_splits" : "split_chart");
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = '<ha-icon icon="mdi:call-split"></ha-icon>';
+    button.addEventListener("click", () => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "split-dialog";
+      dialog.setAttribute("aria-label", button.title);
+      const heading = document.createElement("h3");
+      heading.textContent = primary.length < 2 ? button.title : this._customLocalize("move_to_chart");
+      dialog.append(heading);
+      const selected = new Set();
+      const actions = document.createElement("div");
+      const action = (label, callback) => {
+        const control = document.createElement("button");
+        control.textContent = label;
+        control.onclick = () => {
+          dialog.close();
+          callback?.();
+        };
+        actions.append(control);
+        return control;
+      };
+      action(this._localize("ui.common.cancel", "Cancel"));
+      if (canReset) action(this._customLocalize("reset_splits"), () => this._setChartSplits([]));
+      if (primary.length > 1) {
+        const submit = action(button.title, () => {
+          const remaining = (canReset ? splits : []).filter(Array.isArray)
+            .map((keys) => keys.filter((key) => !selected.has(key)))
+            .filter((keys) => keys.length);
+          this._setChartSplits([...remaining, [...selected]]);
+        });
+        submit.disabled = true;
+        for (const { entity, attribute, key } of primary) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.onchange = () => {
+            if (input.checked) selected.add(key);
+            else selected.delete(key);
+            submit.disabled = !selected.size || selected.size === primary.length;
+          };
+          const name = this._entityName(entity);
+          label.append(input, attribute ? `${name} (${attribute})` : name);
+          label.title = key;
+          dialog.append(label);
+        }
+      }
+      dialog.append(actions);
+      dialog.onclose = () => dialog.remove();
+      shell.append(dialog);
+      dialog.showModal();
+    });
+    shell.classList.add("has-split");
+    shell.append(button);
+  }
+
   _numericSeriesGroup(value) {
     const { entity, attribute } = this._seriesDescriptor(value);
     const state = this._hass.states[entity];
@@ -2207,7 +2286,31 @@ export class GraphMethods {
       // must not become a separate unit/device-class graph of its own.
       primaryGroup.series.push(...secondarySeries);
     }
-    return [...groups.values()];
+    // Partition only within an existing unit/device class. Keep Y2 on the
+    // first chart, even when the original primary series have been removed.
+    const splits = this._activeSnapshot?.splits;
+    if (!Array.isArray(splits) || !splits.length) return [...groups.values()];
+    const membership = new Map();
+    splits.forEach((keys, index) => {
+      if (Array.isArray(keys)) keys.forEach((key) => membership.set(key, index + 1));
+    });
+    return [...groups.values()].flatMap((group) => {
+      const parts = new Map();
+      for (const item of group.series) {
+        if (secondarySeries.includes(item)) continue;
+        const id = membership.get(this._seriesDescriptor(item).key) || 0;
+        if (!parts.has(id)) parts.set(id, []);
+        parts.get(id).push(item);
+      }
+      if (!parts.size) return [group];
+      const charts = [...parts.keys()].sort((a, b) => a - b).map((id) => ({
+        ...group,
+        key: id ? `${group.key}\u0000${id}` : group.key,
+        series: parts.get(id),
+      }));
+      if (group === groups.values().next().value) charts[0].series.push(...secondarySeries);
+      return charts;
+    });
   }
 
   _numericSeriesGroupTitle({ unit, deviceClass }) {
@@ -2930,6 +3033,7 @@ export class GraphMethods {
   ) {
     const defaultHours = Number(config?.hours_to_show) || this._effectiveDefaultHours();
     const compare = this._activeSnapshot?.compare;
+    const splits = this._activeSnapshot?.splits;
     const singleGraph = Boolean(this._activeSnapshot?.single_graph);
     const attributeSelection = this._clone(this._activeSnapshot?.attribute_selection);
     const seriesTransforms = this._clone(this._activeSnapshot?.series_transforms);
@@ -2981,6 +3085,7 @@ export class GraphMethods {
       this._activeSnapshot.default_hours = defaultHours;
     }
     if (singleGraph) this._activeSnapshot.single_graph = true;
+    if (Array.isArray(splits) && splits.length) this._activeSnapshot.splits = splits;
     if (attributeSelection && Object.keys(attributeSelection).length) {
       this._activeSnapshot.attribute_selection = attributeSelection;
     }

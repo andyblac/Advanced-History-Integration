@@ -1,4 +1,7 @@
 export default {
+  "split_chart": "Grafiek splitsen",
+  "move_to_chart": "Naar nieuwe grafiek verplaatsen",
+  "reset_splits": "Alle splitsingen opheffen",
   "bookmarks": "Bladwijzers",
   "my_bookmarks": "Mijn bladwijzers",
   "shared_bookmarks": "Gedeeld",
