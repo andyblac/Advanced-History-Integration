@@ -1,4 +1,4 @@
-import { TARGET_KEYS } from "./target-utils.js";
+import { TARGET_KEYS, writeChartSplits } from "./target-utils.js";
 import { CARD_HANDOFF_QUERY_PARAM, SHARE_QUERY_PARAM } from "./constants.js";
 
 const SHARE_SCHEMA = 1;
@@ -114,6 +114,7 @@ export class ShareMethods {
     const url = new URL(location.href);
     url.searchParams.delete(SHARE_QUERY_PARAM);
     url.searchParams.delete(CARD_HANDOFF_QUERY_PARAM);
+    writeChartSplits(url.searchParams, this._activeSnapshot?.splits);
     TARGET_KEYS.forEach((key) => {
       url.searchParams.delete(key);
       (this._targets[key] || []).forEach((value) => url.searchParams.append(key, value));
@@ -160,6 +161,7 @@ export class ShareMethods {
         url.searchParams.delete(key);
         url.searchParams.delete(`y2_${key}`);
       });
+      url.searchParams.delete("splits");
       url.searchParams.set(SHARE_QUERY_PARAM, encoded);
       const copied = await this._writeShareLink(url.href);
       if (!copied) throw new Error("Clipboard write failed");

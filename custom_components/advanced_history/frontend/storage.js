@@ -1,4 +1,4 @@
-import { TARGET_KEYS, normalizeTargets } from "./target-utils.js";
+import { TARGET_KEYS, normalizeTargets, readChartSplits, writeChartSplits } from "./target-utils.js";
 import {
   BOOKMARKS_DIRTY_STORAGE_KEY,
   BOOKMARKS_LIMIT,
@@ -144,6 +144,11 @@ export class StorageMethods {
       this._restoreTargetSourceFilters(previous);
       this._pruneHiddenTargets();
     }
+    const splits = hasUrlTargets ? readChartSplits(params) : [];
+    if (splits.length) {
+      this._activeSnapshot = { defaults_mode: "overrides", ...this._activeSnapshot, splits };
+      if (this._currentSnapshot) this._currentSnapshot.chart = this._clone(this._activeSnapshot);
+    }
   }
 
   _normalizeTargets(value) {
@@ -155,6 +160,7 @@ export class StorageMethods {
     const url = new URL(location.href);
     url.searchParams.delete(SHARE_QUERY_PARAM);
     url.searchParams.delete(CARD_HANDOFF_QUERY_PARAM);
+    writeChartSplits(url.searchParams, this._activeSnapshot?.splits);
     TARGET_KEYS.forEach((key) => {
       url.searchParams.delete(key);
       (this._targets[key] || []).forEach((value) => url.searchParams.append(key, value));
@@ -492,6 +498,7 @@ export class StorageMethods {
       "graph_height",
       "source_graph_height",
       "single_graph",
+      "splits",
       "attribute_selection",
       "series_transforms",
       "running_total_axes",

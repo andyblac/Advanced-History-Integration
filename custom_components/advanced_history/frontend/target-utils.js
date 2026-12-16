@@ -39,3 +39,20 @@ export function parentTargetMatcher(targets, devices = [], areas = []) {
     || hasLabeledDevice(entity.device_id)
   ));
 }
+
+// Each split contains series keys (including attribute keys), never axis settings.
+export function readChartSplits(params) {
+  try {
+    const splits = JSON.parse(params.get("splits"));
+    return Array.isArray(splits) && splits.every((part) =>
+      Array.isArray(part) && part.length && part.every((key) => typeof key === "string" && key.length)
+    ) ? splits : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeChartSplits(params, splits) {
+  if (Array.isArray(splits) && splits.length) params.set("splits", JSON.stringify(splits));
+  else params.delete("splits");
+}

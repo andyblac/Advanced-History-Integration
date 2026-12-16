@@ -340,6 +340,19 @@ export const panelStyles = `
     position:absolute; z-index:3; top:4px; right:8px;
   }
   .graph-shell.has-card-editor .data-source-indicator { right:88px; }
+  .graph-split { position:absolute; z-index:3; top:4px; right:48px; }
+  .graph-shell.has-split .data-source-indicator { right:128px; }
+  .split-dialog {
+    background:var(--card-background-color); color:var(--primary-text-color);
+    border:0; border-radius:16px; padding:24px; max-width:min(420px,80vw); max-height:75vh;
+  }
+  .split-dialog::backdrop { background:rgba(0,0,0,.4); }
+  .split-dialog h3 { margin:0 0 12px; }
+  .split-dialog label { display:flex; align-items:center; gap:10px; min-height:40px; cursor:pointer; overflow-wrap:anywhere; }
+  .split-dialog input { accent-color:var(--primary-color); width:18px; height:18px; }
+  .split-dialog div { display:flex; justify-content:flex-end; flex-wrap:wrap; margin-top:16px; }
+  .split-dialog button { background:none; border:0; color:var(--primary-color); padding:12px; font:inherit; cursor:pointer; }
+  .split-dialog button:disabled { opacity:.45; cursor:default; }
   .data-source-indicator {
     position:absolute; z-index:2; top:12px; right:46px; min-height:24px; padding:0 9px; display:inline-flex; align-items:center;
     border:1px solid var(--divider-color); border-radius:12px; color:var(--secondary-text-color);
