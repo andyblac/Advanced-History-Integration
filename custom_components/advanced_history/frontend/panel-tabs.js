@@ -1,4 +1,4 @@
-import { normalizeTargets } from "./target-utils.js";
+import { normalizeTargets, readChartSplits } from "./target-utils.js";
 import {
   CARD_HANDOFF_QUERY_PARAM,
   PANEL_TABS_SCHEMA,
@@ -155,6 +155,22 @@ export class PanelTabsMethods {
       if (!tabs.length) {
         this._panelTabsPersistenceSuppressed = true;
         return false;
+      }
+      // An incoming split URL can outlive the locally saved active tab.
+      // Keep that temporary view isolated like any other incoming override.
+      const splits = readChartSplits(params);
+      if (splits) {
+        const active = tabs.find((tab) => tab.id === stored.active_id) || tabs[0];
+        const saved = active.state.snapshot;
+        if (
+          saved.chart.single_graph
+          || JSON.stringify(saved.chart.splits || []) !== JSON.stringify(splits)
+          || JSON.stringify(normalizeTargets(saved.targets)) !== JSON.stringify(this._targets)
+          || JSON.stringify(normalizeTargets(saved.y2_targets)) !== JSON.stringify(this._y2Targets)
+        ) {
+          this._panelTabsPersistenceSuppressed = true;
+          return false;
+        }
       }
       this._panelTabs = this._clone(tabs);
       this._activePanelTabId = this._panelTabs.some((tab) => tab.id === stored.active_id)

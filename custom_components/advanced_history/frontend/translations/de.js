@@ -1,4 +1,7 @@
 export default {
+  "split_chart": "Diagramm teilen",
+  "move_to_chart": "In neues Diagramm verschieben",
+  "reset_splits": "Alle Teilungen aufheben",
   "bookmarks": "Lesezeichen",
   "my_bookmarks": "Meine Lesezeichen",
   "shared_bookmarks": "Freigegeben",

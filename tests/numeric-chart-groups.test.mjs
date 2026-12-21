@@ -259,3 +259,51 @@ test("an enabled secondary axis keeps its shared chart visible", () => {
     mode: "timeline",
   }]);
 });
+
+test("splits partition automatic charts without mixing units or moving Y2", () => {
+  const target = context();
+  const room = "sensor.room_temperature";
+  const outside = "sensor.outside_temperature";
+  const humidity = "sensor.room_humidity";
+  const voltage = "sensor.battery_voltage";
+  target._y2ResolvedEntityIds = new Set([voltage]);
+  target._activeSnapshot.splits = [[outside, humidity], ["climate.room::temperature"]];
+  const attribute = { entity: "climate.room", attribute: "temperature" };
+  const series = [outside, room, humidity, voltage, attribute];
+  const charts = () => GraphMethods.prototype._numericSeriesGroups.call(target, series)
+    .map((group) => group.series);
+  assert.deepEqual(charts(), [[room, voltage], [outside], [attribute], [humidity]]);
+  delete target._activeSnapshot.splits;
+  assert.deepEqual(charts(), [[outside, room, attribute, voltage], [humidity]]);
+});
+
+test("split state follows the current chart and resets without losing its settings", () => {
+  const target = context();
+  let renders = 0;
+  target._saveTargets = () => {};
+  Object.assign(target, {
+    _clone: structuredClone,
+    _recordChange() {},
+    _renderGraphs() { renders++; },
+  });
+  const original = target._activeSnapshot;
+  GraphMethods.prototype._setChartSplits.call(target, [["sensor.room_temperature"]]);
+  assert.deepEqual(target._activeSnapshot.splits, [["sensor.room_temperature"]]);
+  assert.equal(original.splits, undefined);
+  GraphMethods.prototype._setChartSplits.call(target, []);
+  assert.deepEqual(target._activeSnapshot, original);
+  assert.equal(renders, 2);
+});
+
+test("splitting either side of an overlay keeps Y2 independent with the correct heading", () => {
+  const target = context();
+  const series = ["sensor.room_temperature", "sensor.room_humidity"];
+  target._y2ResolvedEntityIds = new Set([series[1]]);
+  for (const key of series) {
+    target._activeSnapshot.splits = [[key]];
+    const charts = GraphMethods.prototype._numericSeriesGroups.call(target, series);
+    assert.deepEqual(charts[1].series, [key]);
+    assert.deepEqual(charts.find((group) => group.unit === "%").series, [series[1]]);
+    assert.deepEqual(charts.find((group) => group.unit === "°C").series, [series[0]]);
+  }
+});
