@@ -35,6 +35,43 @@ function context(singleGraph = false) {
   };
 }
 
+test("a saved automatic title must not override other numeric groups", () => {
+  const target = context();
+  target._configuredCardOptions = () => ({});
+  target._isNumeric = () => true;
+  target._localize = (_, fallback) => fallback;
+  target._numericSeriesGroupTitle = GraphMethods.prototype._numericSeriesGroupTitle;
+  target._seriesDescriptors = () => ["sensor.room_temperature", "sensor.battery_voltage"];
+  const clean = (card_header) => {
+    const options = { card_header };
+    GraphMethods.prototype._removeAutomaticGroupHeader.call(target, options, "timeline");
+    return options.card_header;
+  };
+  assert.equal(clean("Voltage (V)"), undefined);
+  assert.equal(clean("Temperature (°C)"), undefined);
+  assert.equal(clean("My home"), "My home");
+  target._configuredCardOptions = () => ({ card_header: "Voltage (V)" });
+  assert.equal(clean("Voltage (V)"), "Voltage (V)");
+});
+
+test("saving a numeric chart keeps its generated header out of shared settings", () => {
+  const panel = Object.assign(new GraphMethods(), context(), {
+    config: {},
+    _configuredCardOptions: () => ({}),
+    _effectiveCardOptionsConfig: () => ({}),
+    _effectiveEntityOptionsConfig: () => ({}),
+    _resolvedEntityIds: () => ["sensor.room_temperature", "sensor.battery_voltage"],
+    _usesSingleGraph: () => false,
+    _localize: (_, fallback) => fallback,
+    _editorAutoColors: new Map(),
+  });
+  const save = (card_header) => panel._splitGraphEditorConfig({
+    entities: [{ entity: "sensor.battery_voltage" }], card_header, height: 300,
+  }).cardOptions;
+  assert.deepEqual(save("Voltage (V)"), { height: 300 });
+  assert.equal(save("Battery status").card_header, "Battery status");
+});
+
 test("numeric charts use Home Assistant's unit and device-class grouping", () => {
   const target = context();
   const groups = GraphMethods.prototype._numericSeriesGroups.call(target, [
