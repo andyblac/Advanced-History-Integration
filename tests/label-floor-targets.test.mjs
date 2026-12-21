@@ -303,3 +303,58 @@ test("selecting labels and floors on the other axis moves them without dropping 
   assert.deepEqual(picker.value, panel._y2Targets);
   assert.deepEqual(panel._resolvedEntityIds(), ["sensor.direct", "sensor.device", "sensor.area", "sensor.floor"]);
 });
+
+test("split URLs restore without local state and reset without leaving a stale parameter", async (t) => {
+  const { replaced } = browserState(t, "https://ha.test/advanced-history?entity_id=sensor.room&y2_entity_id=sensor.floor");
+  const panel = context();
+  panel._loadCurrentSnapshot = () => null;
+  await panel._loadTargets();
+  const splits = [["sensor.floor"], ["climate.room::temperature"]];
+  panel._activeSnapshot = { splits };
+  panel._saveTargets();
+  const saved = new URL(replaced.at(-1), "https://ha.test");
+  location.search = saved.search;
+  const restored = context();
+  restored._loadCurrentSnapshot = () => null;
+  await restored._loadTargets();
+  assert.deepEqual(restored._activeSnapshot.splits, splits);
+  assert.deepEqual(restored._y2Targets.entity_id, ["sensor.floor"]);
+  delete restored._activeSnapshot.splits;
+  restored._saveTargets();
+  assert.equal(new URL(replaced.at(-1), "https://ha.test").searchParams.has("splits"), false);
+});
+
+test("URL splits override a single graph and mark a restored bookmark as modified", async (t) => {
+  const { replaced } = browserState(t, "https://ha.test/advanced-history?entity_id=sensor.room&entity_id=sensor.floor");
+  const splits = [["sensor.floor"]];
+  location.searchParams.set("splits", JSON.stringify(splits));
+  const previous = {
+    targets: normalizeTargets({ entity_id: ["sensor.room", "sensor.floor"] }),
+    y2_targets: normalizeTargets(),
+    source_bookmark_id: "saved",
+    chart: { defaults_mode: "overrides", single_graph: true },
+  };
+  const load = async () => {
+    const panel = context();
+    panel._loadCurrentSnapshot = () => structuredClone(previous);
+    panel._loadLibrary = () => [{ ...previous, id: "saved" }];
+    await panel._loadTargets();
+    return panel;
+  };
+  const panel = await load();
+  assert.equal(panel._activeSnapshot.single_graph, undefined);
+  assert.deepEqual(panel._activeSnapshot.splits, splits);
+  assert.equal(panel._loadedBookmarkDirty, true);
+  panel._panelTabsPersistenceSuppressed = true;
+  delete panel._activeSnapshot.splits;
+  panel._saveTargets();
+  location.search = new URL(replaced.at(-1), location).search;
+  assert.equal(location.searchParams.get("splits"), "[]");
+  const reset = await load();
+  assert.equal(reset._activeSnapshot.splits, undefined);
+  assert.equal(reset._activeSnapshot.single_graph, undefined);
+  location.searchParams.set("splits", "invalid");
+  const unchanged = await load();
+  assert.equal(unchanged._activeSnapshot.single_graph, true);
+  assert.equal(unchanged._loadedBookmarkDirty, false);
+});

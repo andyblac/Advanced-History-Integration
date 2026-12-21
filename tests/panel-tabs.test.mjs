@@ -207,3 +207,17 @@ test("panel tab arrows clamp scrolling to the available range", () => {
   context._scrollPanelTabs(tabs, -1);
   assert.deepEqual(tabs.lastScroll, { left: 0, behavior: "smooth" });
 });
+
+test("an explicit split reset survives refresh without overwriting saved tabs", (t) => {
+  const values = browserStorage(t);
+  const first = handoffContext();
+  first.displayedState.snapshot.chart.splits = [["sensor.room"]];
+  first._persistPanelTabs();
+  const saved = new Map(values);
+  location.search = "?entity_id=sensor.room&splits=%5B%5D";
+  const restored = handoffContext();
+  assert.equal(restored._restorePersistedPanelTabs(), false);
+  assert.equal(restored._panelTabsPersistenceSuppressed, true);
+  restored._persistPanelTabs();
+  assert.deepEqual(values, saved);
+});

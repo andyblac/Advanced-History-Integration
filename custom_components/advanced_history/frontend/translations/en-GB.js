@@ -1,4 +1,7 @@
 export default {
+  "split_chart": "Split chart",
+  "move_to_chart": "Move to a new chart",
+  "reset_splits": "Reset all splits",
   "bookmarks": "Bookmarks",
   "my_bookmarks": "My bookmarks",
   "shared_bookmarks": "Shared",
